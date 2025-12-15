@@ -74,10 +74,10 @@ n_resp_per_prompt=16
 train_prompt_mini_bsz=32
 total_rollout_steps=$(((512*100)))
 test_freq=10
-staleness_threshold=0
+staleness_threshold=0.1
 trigger_parameter_sync_step=4
 require_batches=2
-partial_rollout=False
+partial_rollout=True
 
 python -m recipe.fully_async_policy.fully_async_main \
     data.train_files="${TRAIN_FILE}" \
