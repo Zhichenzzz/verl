@@ -127,6 +127,7 @@ ENV/
 # local logs
 logs
 log
+tensorboard_log
 outputs
 .history
 Qwen3-8B-Base
