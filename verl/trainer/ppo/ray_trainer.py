@@ -351,6 +351,7 @@ class RayPPOTrainer:
         self.use_legacy_worker_impl = config.trainer.get("use_legacy_worker_impl", "auto")
 
         self._create_dataloader(train_dataset, val_dataset, collate_fn, train_sampler)
+        # self._json_sanitize = _json_sanitize
 
     def _create_dataloader(self, train_dataset, val_dataset, collate_fn, train_sampler: Optional[Sampler]):
         """
@@ -433,6 +434,52 @@ class RayPPOTrainer:
                     self.config.critic.optim.total_training_steps = total_training_steps
         except Exception as e:
             print(f"Warning: Could not set total_training_steps in config. Structure missing? Error: {e}")
+    def _json_sanitize(self, x):
+        import numpy as np
+        try:
+            import torch
+        except Exception:
+            torch = None
+        from pathlib import Path
+
+        # numpy scalar -> python scalar (np.bool_, np.int64, ...)
+        if isinstance(x, np.generic):
+            return x.item()
+
+        # numpy array
+        if isinstance(x, np.ndarray):
+            return x.tolist()
+
+        # torch tensor
+        if torch is not None and torch.is_tensor(x):
+            return x.detach().cpu().tolist()
+
+        # bytes
+        if isinstance(x, (bytes, bytearray)):
+            return x.decode("utf-8", errors="replace")
+
+        # Path
+        if isinstance(x, Path):
+            return str(x)
+
+        # dict
+        if isinstance(x, dict):
+            return {str(self._json_sanitize(k)): self._json_sanitize(v) for k, v in x.items()}
+
+        # list/tuple
+        if isinstance(x, (list, tuple)):
+            return [self._json_sanitize(v) for v in x]
+
+        # set
+        if isinstance(x, set):
+            return [self._json_sanitize(v) for v in x]
+
+        # primitives
+        if isinstance(x, (str, int, float, bool)) or x is None:
+            return x
+
+        # fallback
+        return str(x)
 
     def _dump_generations(self, inputs, outputs, gts, scores, reward_extra_infos_dict, dump_path):
         """Dump rollout/validation samples as JSONL."""
@@ -455,7 +502,7 @@ class RayPPOTrainer:
         lines = []
         for i in range(n):
             entry = {k: v[i] for k, v in base_data.items()}
-            lines.append(json.dumps(entry, ensure_ascii=False))
+            lines.append(json.dumps(self._json_sanitize(entry), ensure_ascii=False))
 
         with open(filename, "w") as f:
             f.write("\n".join(lines) + "\n")
